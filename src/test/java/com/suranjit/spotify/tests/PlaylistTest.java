@@ -70,30 +70,6 @@ public class PlaylistTest extends BaseTest {
 
     // ---------- helpers ----------
 
-    private Playlist buildPlaylist(String name, String description, boolean isPublic) {
-        return Playlist.builder()
-                .name(name)
-                .description(description)
-                .isPublic(isPublic)
-                .build();
-    }
-
-    @Step("Create a test playlist")
-    private Playlist createPlaylist() {
-        Playlist request = buildPlaylist(generateName(), generateDescription(), false);
-        Response response = PlaylistApi.post(request);
-        assertStatusCode(response, StatusCode.CODE_201);
-
-        Playlist created = response.as(Playlist.class);
-        trackForCleanup(created.getId());
-        return created;
-    }
-
-    @Step("Verify status code is {expected}")
-    private void assertStatusCode(Response response, StatusCode expected) {
-        assertThat(response.statusCode(), equalTo(expected.getCode()));
-    }
-
     @Step("Verify playlist name and description")
     private void assertPlaylistEqual(Playlist actual, Playlist expected) {
         assertThat(actual.getName(), equalTo(expected.getName()));

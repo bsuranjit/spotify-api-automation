@@ -1,7 +1,10 @@
 package com.suranjit.spotify.api.applicationapi;
 
+import static com.suranjit.spotify.api.Route.ITEMS;
 import com.suranjit.spotify.api.RestResource;
+import com.suranjit.spotify.pojo.AddItemsRequest;
 import com.suranjit.spotify.pojo.Playlist;
+import com.suranjit.spotify.pojo.RemoveItemsRequest;
 import com.suranjit.spotify.utils.ConfigLoader;
 import io.qameta.allure.Step;
 import io.restassured.response.Response;
@@ -44,5 +47,19 @@ public final class PlaylistApi {
     @Step("Remove playlist {playlistId} from the library")
     public static Response unfollow(String playlistId) {
         return RestResource.delete(PLAYLISTS + "/" + playlistId + FOLLOWERS, getToken());
+    }
+    @Step("Add items to playlist {playlistId}")
+    public static Response addItems(String playlistId, AddItemsRequest request) {
+        return RestResource.post(PLAYLISTS + "/" + playlistId + ITEMS, getToken(), request);
+    }
+
+    @Step("Get items of playlist {playlistId}")
+    public static Response getItems(String playlistId) {
+        return RestResource.get(PLAYLISTS + "/" + playlistId + ITEMS, getToken());
+    }
+
+    @Step("Remove items from playlist {playlistId}")
+    public static Response removeItems(String playlistId, RemoveItemsRequest request) {
+        return RestResource.delete(PLAYLISTS + "/" + playlistId + ITEMS, getToken(), request);
     }
 }
