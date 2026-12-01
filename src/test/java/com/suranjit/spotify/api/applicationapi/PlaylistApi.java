@@ -43,6 +43,12 @@ public final class PlaylistApi {
         return RestResource.put(PLAYLISTS + "/" + playlistId, getToken(), playlist);
     }
 
+    // Overload used by negative tests to send an invalid token.
+    @Step("Update playlist {playlistId} with a given token")
+    public static Response update(String token, String playlistId, Playlist playlist) {
+        return RestResource.put(PLAYLISTS + "/" + playlistId, token, playlist);
+    }
+
     // Spotify has no "delete playlist" endpoint. Unfollowing your own playlist removes it from your library.
     @Step("Remove playlist {playlistId} from the library")
     public static Response unfollow(String playlistId) {
@@ -61,5 +67,10 @@ public final class PlaylistApi {
     @Step("Remove items from playlist {playlistId}")
     public static Response removeItems(String playlistId, RemoveItemsRequest request) {
         return RestResource.delete(PLAYLISTS + "/" + playlistId + ITEMS, getToken(), request);
+    }
+
+    @Step("Create playlist without a token")
+    public static Response postWithoutToken(Playlist playlist) {
+        return RestResource.postWithoutToken(USERS + "/" + ConfigLoader.getInstance().getUserId() + PLAYLISTS, playlist);
     }
 }

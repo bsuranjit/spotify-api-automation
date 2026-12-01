@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Spotify playlist",
+  "type": "object",
+  "required": ["id", "name", "description", "public", "collaborative", "owner", "type", "uri", "href", "snapshot_id"],
+  "properties": {
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "description": { "type": ["string", "null"] },
+    "public": { "type": "boolean" },
+    "collaborative": { "type": "boolean" },
+    "owner": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "enum": ["user"] }
+      }
+    },
+    "type": { "enum": ["playlist"] },
+    "uri": { "type": "string", "pattern": "^spotify:playlist:" },
+    "href": { "type": "string" },
+    "snapshot_id": { "type": "string" }
+  }
+}

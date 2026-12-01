@@ -10,8 +10,12 @@ import org.testng.annotations.Test;
 
 import static com.suranjit.spotify.utils.FakerUtils.generateDescription;
 import static com.suranjit.spotify.utils.FakerUtils.generateName;
+import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchemaInClasspath;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.lessThan;
+import static org.hamcrest.Matchers.containsString;
+import org.testng.annotations.DataProvider;
 
 public class PlaylistTest extends BaseTest {
 
@@ -64,6 +68,66 @@ public class PlaylistTest extends BaseTest {
         Playlist request = buildPlaylist(generateName(), generateDescription(), false);
 
         Response response = PlaylistApi.post("invalid_token_12345", request);
+        assertStatusCode(response, StatusCode.CODE_401);
+        assertError(response.as(Error.class), StatusCode.CODE_401);
+    }
+
+    @Test(description = "GET playlist response should match the JSON schema contract")
+    public void getPlaylistShouldMatchJsonSchema() {
+        Playlist created = createPlaylist();
+
+        PlaylistApi.get(created.getId())
+                .then()
+                .assertThat()
+                .statusCode(StatusCode.CODE_200.getCode())
+                .body(matchesJsonSchemaInClasspath("schemas/playlist-schema.json"));
+    }
+
+    @Test(description = "GET playlist should respond within 2 seconds")
+    public void getPlaylistShouldRespondWithinTwoSeconds() {
+        Playlist created = createPlaylist();
+
+        PlaylistApi.get(created.getId())
+                .then()
+                .assertThat()
+                .statusCode(StatusCode.CODE_200.getCode())
+                .time(lessThan(2000L));   // milliseconds
+    }
+
+    @Test(description = "Should not be able to get a playlist that does not exist")
+    public void shouldNotBeAbleToGetNonExistentPlaylist() {
+        // Correct format (22 characters) but no playlist has this ID.
+        Response response = PlaylistApi.get("0000000000000000000000");
+        assertStatusCode(response, StatusCode.CODE_404);
+        assertError(response.as(Error.class), StatusCode.CODE_404);
+    }
+
+    @Test(description = "Should not be able to create a playlist without a token")
+    public void shouldNotBeAbleToCreatePlaylistWithoutToken() {
+        Playlist request = buildPlaylist(generateName(), generateDescription(), false);
+
+        Response response = PlaylistApi.postWithoutToken(request);
+        assertStatusCode(response, StatusCode.CODE_401);
+        assertError(response.as(Error.class), StatusCode.CODE_401);
+        assertThat(response.header("www-authenticate"), containsString("missing_token"));
+    }
+
+    @DataProvider(name = "invalidTokens")
+    public Object[][] invalidTokens() {
+        return new Object[][] {
+                {"invalid_token_12345"},
+                {"BQDexpiredLookingToken000000000000000000000000000000000000000"},
+                {"12345"}
+        };
+    }
+
+    @Test(dataProvider = "invalidTokens",
+            description = "Should not be able to update a playlist with an invalid token")
+    public void shouldNotBeAbleToUpdatePlaylistWithInvalidToken(String token) {
+        Playlist created = createPlaylist();
+        Playlist update = buildPlaylist(generateName(), generateDescription(), false);
+
+        Response response = PlaylistApi.update(token, created.getId(), update);
         assertStatusCode(response, StatusCode.CODE_401);
         assertError(response.as(Error.class), StatusCode.CODE_401);
     }

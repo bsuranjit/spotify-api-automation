@@ -26,6 +26,18 @@ public final class RestResource {
                 .response();
     }
 
+    // For negative tests: sends the request without any Authorization header.
+    public static Response postWithoutToken(String path, Object body) {
+        return given(getRequestSpec())
+                .body(body)
+                .when()
+                .post(path)
+                .then()
+                .spec(getResponseSpec())
+                .extract()
+                .response();
+    }
+
     public static Response get(String path, String token) {
         return given(getRequestSpec())
                 .auth().oauth2(token)
