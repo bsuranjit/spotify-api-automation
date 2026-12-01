@@ -16,6 +16,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.containsString;
 import org.testng.annotations.DataProvider;
+import static org.hamcrest.Matchers.hasItem;
 
 public class PlaylistTest extends BaseTest {
 
@@ -130,6 +131,15 @@ public class PlaylistTest extends BaseTest {
         Response response = PlaylistApi.update(token, created.getId(), update);
         assertStatusCode(response, StatusCode.CODE_401);
         assertError(response.as(Error.class), StatusCode.CODE_401);
+    }
+
+    @Test(description = "A newly created playlist should appear in the user's playlists")
+    public void newPlaylistShouldAppearInMyPlaylists() {
+        Playlist created = createPlaylist();
+
+        Response response = PlaylistApi.getMyPlaylists();
+        assertStatusCode(response, StatusCode.CODE_200);
+        assertThat(response.path("items.id"), hasItem(created.getId()));
     }
 
     // ---------- helpers ----------

@@ -13,6 +13,7 @@ import static com.suranjit.spotify.api.Route.FOLLOWERS;
 import static com.suranjit.spotify.api.Route.PLAYLISTS;
 import static com.suranjit.spotify.api.Route.USERS;
 import static com.suranjit.spotify.api.TokenManager.getToken;
+import static com.suranjit.spotify.api.Route.ME;
 
 /**
  * Business-level playlist operations. Tests call these methods and never deal with HTTP details.
@@ -72,5 +73,11 @@ public final class PlaylistApi {
     @Step("Create playlist without a token")
     public static Response postWithoutToken(Playlist playlist) {
         return RestResource.postWithoutToken(USERS + "/" + ConfigLoader.getInstance().getUserId() + PLAYLISTS, playlist);
+    }
+
+    @Step("Get the current user's playlists")
+    public static Response getMyPlaylists() {
+        // limit=50: the maximum page size, so a new playlist is easy to find
+        return RestResource.get(ME + PLAYLISTS + "?limit=50", getToken());
     }
 }
