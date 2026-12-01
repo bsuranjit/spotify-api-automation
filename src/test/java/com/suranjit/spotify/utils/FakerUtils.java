@@ -15,8 +15,10 @@ public final class FakerUtils {
     public static String generateName() {
         return "Automation " + FAKER.regexify("[A-Za-z0-9]{10}");
     }
-
     public static String generateDescription() {
-        return FAKER.regexify("[A-Za-z0-9 ]{50}");
+        return "Automation test playlist " + FAKER.regexify("[A-Za-z0-9]{20}");
     }
+
+
+
 }
