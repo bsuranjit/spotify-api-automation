@@ -22,16 +22,19 @@ public final class PlaylistApi {
 
     private PlaylistApi() {
     }
-
     @Step("Create playlist")
     public static Response post(Playlist playlist) {
-        return post(getToken(), playlist);
+        return RestResource.post(playlistsPath(), getToken(), playlist);
     }
 
-    // Overload used by negative tests to send an invalid token.
+    // Used only by negative tests with fake tokens, so it is safe for Allure to show the token.
     @Step("Create playlist with a given token")
     public static Response post(String token, Playlist playlist) {
-        return RestResource.post(USERS + "/" + ConfigLoader.getInstance().getUserId() + PLAYLISTS, token, playlist);
+        return RestResource.post(playlistsPath(), token, playlist);
+    }
+
+    private static String playlistsPath() {
+        return USERS + "/" + ConfigLoader.getInstance().getUserId() + PLAYLISTS;
     }
 
     @Step("Get playlist {playlistId}")
