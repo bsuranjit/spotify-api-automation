@@ -11,12 +11,14 @@ import static io.restassured.RestAssured.given;
 
 /**
  * Generic HTTP methods. Every API call in the framework goes through this class.
- * Temporary server errors (5xx gateway errors and 429) are retried automatically.
+ * Rate limiting (429) and temporary gateway errors (502, 503, 504) are retried automatically.
+ * All other client errors (400, 401, 403, 404) are returned immediately, because they are real test results.
  */
 public final class RestResource {
 
     private static final int MAX_RETRIES = 2;
     private static final long BASE_WAIT_MILLIS = 1000;
+    private static final long MAX_RETRY_AFTER_SECONDS = 30;
     private static final Set<Integer> RETRYABLE_CODES = Set.of(429, 502, 503, 504);
 
     private RestResource() {
@@ -93,15 +95,37 @@ public final class RestResource {
                 .response());
     }
 
-    // Sends the request; if the answer is a temporary server error, waits and tries again.
+    // Sends the request; if the answer is retryable, waits and tries again (up to MAX_RETRIES times).
     private static Response sendWithRetry(Supplier<Response> request) {
         Response response = request.get();
         for (int attempt = 1; attempt <= MAX_RETRIES && RETRYABLE_CODES.contains(response.statusCode()); attempt++) {
-            System.out.println("Got " + response.statusCode() + " - retrying (" + attempt + "/" + MAX_RETRIES + ")");
-            sleep(BASE_WAIT_MILLIS * attempt);   // 1s, then 2s
+            long waitMillis = waitTimeMillis(response, attempt);
+            if (waitMillis < 0) {
+                System.out.println("Got " + response.statusCode() + " with Retry-After above "
+                        + MAX_RETRY_AFTER_SECONDS + "s - not retrying");
+                break;
+            }
+            System.out.println("Got " + response.statusCode() + " - retrying in " + waitMillis
+                    + " ms (" + attempt + "/" + MAX_RETRIES + ")");
+            sleep(waitMillis);
             response = request.get();
         }
         return response;
+    }
+
+    // Uses the server's Retry-After header (in seconds) when present; otherwise backs off 1s, then 2s.
+    // Returns -1 when the server asks us to wait longer than MAX_RETRY_AFTER_SECONDS.
+    private static long waitTimeMillis(Response response, int attempt) {
+        String retryAfter = response.getHeader("Retry-After");
+        if (retryAfter != null) {
+            try {
+                long seconds = Long.parseLong(retryAfter.trim());
+                return seconds > MAX_RETRY_AFTER_SECONDS ? -1 : seconds * 1000;
+            } catch (NumberFormatException ignored) {
+                // Retry-After can also be an HTTP date; fall back to the normal backoff.
+            }
+        }
+        return BASE_WAIT_MILLIS * attempt;
     }
 
     private static void sleep(long millis) {
