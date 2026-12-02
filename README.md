@@ -30,7 +30,7 @@ This framework automates REST API testing for the [Spotify Web API](https://deve
 
 **Latest build results:**
 ```
-Tests run: 17 | Failures: 0 | Errors: 0 | Skipped: 0   (15 test methods in the suite; one data-driven test runs 3 times; 1 known-issue test excluded)
+Tests run: 17 | Failures: 0 | Errors: 0 | Skipped: 0   (15 active test methods, one data-driven and run 3 times, + 1 excluded known-issue method)
 BUILD SUCCESS — ~20 seconds (Docker) / ~31 seconds (Jenkins) / ~30 seconds (GitHub Actions)
 ```
 
@@ -132,7 +132,7 @@ graph TD
 - **GitHub push** → triggers GitHub Actions immediately; Jenkins detects the new commit by polling GitHub every 5 minutes
 - **GitHub Actions** → runs `mvn -B clean test` on a GitHub-hosted Ubuntu runner, credentials injected from GitHub Secrets
 - **Jenkins** → runs the declarative `Jenkinsfile` (Compile and Test stages) on a self-hosted Windows server, credentials from the Jenkins credentials store
-- **Docker** → provides an identical execution environment on any machine
+- **Docker** → provides a consistent, reproducible execution environment on any machine
 - **TokenManager** → automatically renews the OAuth2 token shortly before it expires (no manual intervention)
 - **Parallel execution** → `testng.xml` runs test methods on 5 threads, with unique test data and per-thread cleanup
 - **Allure** → generates a visual report with each step and every request/response attached
@@ -149,7 +149,7 @@ Flow: getToken() → token near expiry? → POST /api/token (refresh_token grant
 ```
 
 ### ✅ Thread-Safe Parallel Execution
-`testng.xml` runs test methods in parallel on 5 threads. Every test creates its own playlist with unique Datafaker data, and `BaseTest` keeps a `ThreadLocal` list of created playlists so each thread cleans up only its own data — even when a test fails.
+`testng.xml` runs test methods in parallel on 5 threads. Tests that need a playlist create their own independent test data with Datafaker, and `BaseTest` keeps a `ThreadLocal` list of created playlists so each thread cleans up only its own data — even when a test fails.
 
 ### ✅ Independent, Self-Cleaning Tests
 No test depends on fixed data or on another test. Each test creates what it needs, and an `@AfterMethod(alwaysRun = true)` hook removes it afterwards, so tests can run in any order and the Spotify account stays clean.
@@ -213,7 +213,7 @@ Flow: getToken() → expiry check → (if near expiry) refresh via /api/token �
 
 **Challenge:** The GET and UPDATE tests failed with `Expected: <false> but: was <true>` on the playlist's `public` field.
 
-**Solution:** Investigation showed that Spotify's `POST` response reports a newly created private playlist as private, but a later `GET` reports the same playlist as public — a product-side inconsistency, not a framework bug. Visibility is now verified only on the create response. The issue is tracked by a dedicated test, `getShouldReturnSameVisibilityAsCreate`, in a TestNG group `known-issue` that `testng.xml` excludes from the normal run. Run on its own, it currently fails as expected; when it passes, Spotify has fixed the behavior and the check can move back into the main suite.
+**Solution:** Investigation showed that Spotify's `POST` response reports a newly created private playlist as private, but a later `GET` reports the same playlist as public — a product-side inconsistency, not a framework bug. Visibility is now verified only on the create response. The issue is tracked by a dedicated test, `getShouldReturnSameVisibilityAsCreate`, in a TestNG group `known-issue` that `testng.xml` excludes from the normal run. Run on its own, it currently fails as expected; consistently passing results would indicate the behavior may have been resolved, and the check could then move back into the main suite.
 
 ---
 
@@ -221,7 +221,7 @@ Flow: getToken() → expiry check → (if near expiry) refresh via /api/token �
 
 **Challenge:** After enabling 5 parallel threads, about 1 in 8 runs failed with a `502 Bad Gateway` from Spotify, in a different test each time.
 
-**Solution:** I measured the failure rate over repeated runs, confirmed it was a transient server-side error, and added a targeted retry in `RestResource` for 429/502/503/504 only, with backoff, `Retry-After` support and logging. After the fix, 10 consecutive runs passed. All other client errors are never retried, so the retry can't hide real defects.
+**Solution:** I measured the failure rate over repeated runs, confirmed it was a transient server-side error, and added a targeted retry in `RestResource` for 429/502/503/504 only, with backoff, `Retry-After` support and logging. After the fix, 10 consecutive runs passed. All other client errors are never retried. The retry reduces transient failures, but it could also mask an intermittent server defect, so every retry is logged and stays visible in the build output.
 
 **Trade-off:** retrying a non-idempotent `POST` is not fully safe. If Spotify created a playlist or added items and *then* returned a 502, the retry repeats the operation: a duplicate playlist would not be cleaned up, and duplicate items would make the test fail. I kept the retry for `POST` because the observed 502s were on playlist creation and removing it would bring the flakiness back; the stricter alternative is to retry 5xx only for idempotent methods (`GET`, `PUT`, `DELETE`) and 429 for all methods.
 
@@ -240,13 +240,13 @@ Flow: getToken() → expiry check → (if near expiry) refresh via /api/token �
 
 ---
 
-### 6. Running the Same Code in Four Environments
+### 6. Running the Same Code on Four Execution Platforms
 
 **Challenge:** Local runs, Docker, Jenkins and GitHub Actions all provide credentials differently.
 
 **Solution:** `ConfigLoader` (a Singleton) looks up each value in order — system property → environment variable → local `config.properties` → default — so the same code runs unchanged everywhere.
 
-| Environment | Tests | Result | Typical Time |
+| Execution platform | Tests | Result | Typical Time |
 |---|---|---|---|
 | Local (IntelliJ / Maven) | 17/17 | ✅ PASS | ~17s (tests, parallel) |
 | Docker Container | 17/17 | ✅ PASS | ~18–20s |
@@ -404,7 +404,7 @@ mvn allure:serve
 
 ## Docker
 
-Run the entire test suite inside a Docker container — identical results on any machine.
+Run the entire test suite inside a Docker container — a consistent, reproducible execution environment on any machine.
 
 ### Prerequisites
 - [Docker Desktop](https://www.docker.com/products/docker-desktop) installed and running
@@ -427,7 +427,7 @@ BUILD SUCCESS
 ```
 
 ### Why Docker?
-- ✅ Identical execution on any OS — Windows, Mac, Linux
+- ✅ The same Java, Maven and dependencies on any OS — Windows, Mac, Linux
 - ✅ No environment setup required on new machines
 - ✅ Clean, isolated container for every run (`--rm`)
 - ✅ No credentials inside the image — passed only at runtime
@@ -488,7 +488,7 @@ mvn allure:serve
 
 - Playlist creation and cleanup use `POST /users/{id}/playlists` and `DELETE /playlists/{id}/followers`. Both work for this app today, but Spotify's documentation lists `POST /me/playlists` and `DELETE /me/library` as their replacements, so migrating them is the next step.
 - Tests run against the live Spotify API, so a Spotify outage fails the build. A mock layer (for example WireMock) could isolate some tests.
-- The framework currently targets a single environment.
+- The framework runs on four execution platforms but targets a single application environment (Spotify's production API); there is no separate test or staging environment.
 - The response-time test is a single latency check, not performance testing. Load and stress testing would need a dedicated tool such as JMeter or Gatling.
 - Retried `POST` requests can create duplicates if Spotify processed the original request before returning a 5xx (see Engineering Challenges, point 4).
 - Known issue: Spotify's `GET` returns a private playlist as public. Tracked by the excluded `known-issue` test.
