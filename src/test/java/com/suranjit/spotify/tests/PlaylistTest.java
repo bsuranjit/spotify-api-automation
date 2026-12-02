@@ -142,6 +142,19 @@ public class PlaylistTest extends BaseTest {
         assertThat(response.path("items.id"), hasItem(created.getId()));
     }
 
+    // KNOWN ISSUE: Spotify's POST returns a new private playlist as private,
+    // but a later GET returns the same playlist as public.
+    // This test is excluded from the normal suite (group "known-issue") and is expected to FAIL
+    // until Spotify fixes it. Run it on its own to check whether the behavior has changed.
+    @Test(groups = "known-issue",
+            description = "Known issue: GET should return the same visibility as the create response")
+    public void getShouldReturnSameVisibilityAsCreate() {
+        Playlist created = createPlaylist();   // created as private (isPublic = false)
+
+        Playlist fetched = PlaylistApi.get(created.getId()).as(Playlist.class);
+        assertVisibility(fetched, created);
+    }
+
     // ---------- helpers ----------
 
     @Step("Verify playlist name and description")

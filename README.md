@@ -30,7 +30,7 @@ This framework automates REST API testing for the [Spotify Web API](https://deve
 
 **Latest build results:**
 ```
-Tests run: 17 | Failures: 0 | Errors: 0 | Skipped: 0   (15 test methods; one data-driven test runs 3 times)
+Tests run: 17 | Failures: 0 | Errors: 0 | Skipped: 0   (15 test methods in the suite; one data-driven test runs 3 times; 1 known-issue test excluded)
 BUILD SUCCESS — ~20 seconds (Docker) / ~31 seconds (Jenkins) / ~30 seconds (GitHub Actions)
 ```
 
@@ -154,8 +154,8 @@ Flow: getToken() → token near expiry? → POST /api/token (refresh_token grant
 ### ✅ Independent, Self-Cleaning Tests
 No test depends on fixed data or on another test. Each test creates what it needs, and an `@AfterMethod(alwaysRun = true)` hook removes it afterwards, so tests can run in any order and the Spotify account stays clean.
 
-### ✅ Targeted Retry for Transient Errors
-`RestResource` automatically retries only temporary server responses (429, 502, 503, 504) up to 2 times with backoff, and logs every retry. Client errors (4xx) are never retried, so real failures always surface.
+### ✅ Targeted Retry for Rate Limiting and Gateway Errors
+`RestResource` retries only **429 Too Many Requests** and the temporary gateway errors **502, 503 and 504**, up to 2 times, and logs every retry. For 429 it waits exactly as long as the server's `Retry-After` header asks (and fails fast if that is over 30 seconds); otherwise it backs off 1 second, then 2. All other client errors (400, 401, 403, 404) are never retried, so real failures always surface.
 
 ### ✅ JSON Schema Contract Testing
 The `GET /playlists/{id}` response is validated against a JSON Schema (`schemas/playlist-schema.json`) that checks required fields, data types, allowed values and URI format.
@@ -178,7 +178,7 @@ Playlist playlist = Playlist.builder()
 The suite covers playlist CRUD, playlist items, list endpoints, contract and response-time checks, error handling (400, 404) and authentication (invalid token, missing token, data-driven invalid tokens on PUT).
 
 ### ✅ Secure Allure Reporting
-Allure reports show each `@Step` and attach every request and response through the `AllureRestAssured` filter. Real access tokens never appear in step parameters, and request attachments contain no `Authorization` header.
+Allure reports show each `@Step` and attach every request and response through the `AllureRestAssured` filter. Real access tokens never appear in step parameters, and neither the console logs nor the Allure attachments contain the `Authorization` header — it is also blacklisted in REST Assured's log configuration as a safety net.
 
 ### ✅ Dual CI/CD as Code
 Both pipelines live in the repository: a GitHub Actions workflow and a declarative `Jenkinsfile`. Credentials come from GitHub Secrets and the Jenkins credentials store, with zero secrets committed to source control.
@@ -213,7 +213,7 @@ Flow: getToken() → expiry check → (if near expiry) refresh via /api/token �
 
 **Challenge:** The GET and UPDATE tests failed with `Expected: <false> but: was <true>` on the playlist's `public` field.
 
-**Solution:** Investigation showed that Spotify's `POST` response reports a newly created private playlist as private, but a later `GET` reports the same playlist as public — a product-side inconsistency, not a framework bug. Visibility is now verified only on the create response, and the behavior is documented in the code.
+**Solution:** Investigation showed that Spotify's `POST` response reports a newly created private playlist as private, but a later `GET` reports the same playlist as public — a product-side inconsistency, not a framework bug. Visibility is now verified only on the create response. The issue is tracked by a dedicated test, `getShouldReturnSameVisibilityAsCreate`, in a TestNG group `known-issue` that `testng.xml` excludes from the normal run. Run on its own, it currently fails as expected; when it passes, Spotify has fixed the behavior and the check can move back into the main suite.
 
 ---
 
@@ -221,7 +221,9 @@ Flow: getToken() → expiry check → (if near expiry) refresh via /api/token �
 
 **Challenge:** After enabling 5 parallel threads, about 1 in 8 runs failed with a `502 Bad Gateway` from Spotify, in a different test each time.
 
-**Solution:** I measured the failure rate over repeated runs, confirmed it was a transient server-side error, and added a targeted retry in `RestResource` for 429/502/503/504 only, with backoff and logging. After the fix, 10 consecutive runs passed. Client errors are never retried, so the retry can't hide real defects.
+**Solution:** I measured the failure rate over repeated runs, confirmed it was a transient server-side error, and added a targeted retry in `RestResource` for 429/502/503/504 only, with backoff, `Retry-After` support and logging. After the fix, 10 consecutive runs passed. All other client errors are never retried, so the retry can't hide real defects.
+
+**Trade-off:** retrying a non-idempotent `POST` is not fully safe. If Spotify created a playlist or added items and *then* returned a 502, the retry repeats the operation: a duplicate playlist would not be cleaned up, and duplicate items would make the test fail. I kept the retry for `POST` because the observed 502s were on playlist creation and removing it would bring the flakiness back; the stricter alternative is to retry 5xx only for idempotent methods (`GET`, `PUT`, `DELETE`) and 429 for all methods.
 
 ---
 
@@ -232,7 +234,7 @@ Flow: getToken() → expiry check → (if near expiry) refresh via /api/token �
 **Solution:**
 - The token endpoint specification logs only method, URI and status — never the client secret, refresh token or access token.
 - A review of the Allure report showed the real access token in a `@Step` parameter; the API layer was restructured so real tokens never pass through a reported step.
-- Allure request attachments were checked and contain no `Authorization` header.
+- The console logs and Allure request attachments were checked and contain no `Authorization` header (REST Assured adds the OAuth2 token after logging). The header is also blacklisted in REST Assured's `LogConfig`, so its value would be hidden even if it were added another way.
 - The Docker image was inspected and initially contained `config.properties` because of a misnamed ignore file; after fixing `.dockerignore`, the image was verified to contain no credentials, and secrets are passed only at runtime.
 - Jenkins masks credential values in the console output.
 
@@ -325,6 +327,7 @@ PlaylistApi.removeItems(playlistId, RemoveItemsRequest.of(trackUri));
 `SpecBuilder` uses REST Assured's `RequestSpecBuilder` and `ResponseSpecBuilder`:
 ```java
 new RequestSpecBuilder()
+    .setConfig(LOG_SAFE_CONFIG)   // Authorization header blacklisted in logs
     .setBaseUri(ConfigLoader.getInstance().getBaseUri())
     .setBasePath(BASE_PATH)
     .setContentType(ContentType.JSON)
@@ -351,7 +354,7 @@ A private constructor and a `synchronized getInstance()` ensure configuration is
 | `shouldBeAbleToUpdatePlaylist` (verified by reading back) | Positive | PUT + GET | 200 OK |
 | `newPlaylistShouldAppearInMyPlaylists` | Positive (list) | GET `/me/playlists` | 200 OK |
 | `getPlaylistShouldMatchJsonSchema` | Contract | GET | 200 OK + schema |
-| `getPlaylistShouldRespondWithinTwoSeconds` | Performance | GET | 200 OK in < 2s |
+| `getPlaylistShouldRespondWithinTwoSeconds` | Latency check | GET | 200 OK in < 2s |
 | `shouldBeAbleToAddItemsToPlaylist` | Positive | POST `/items` | 201 Created |
 | `shouldBeAbleToRemoveItemFromPlaylist` | Positive | DELETE `/items` | 200 OK |
 | `shouldBeAbleToAddItemAtSpecificPosition` | Positive | POST `/items` | 201 Created |
@@ -361,6 +364,8 @@ A private constructor and a `synchronized getInstance()` ensure configuration is
 | `shouldNotBeAbleToCreatePlaylistWithInvalidToken` | Auth | POST | 401 Unauthorized |
 | `shouldNotBeAbleToCreatePlaylistWithoutToken` | Auth | POST | 401 + `WWW-Authenticate: missing_token` |
 | `shouldNotBeAbleToUpdatePlaylistWithInvalidToken` (data-driven, 3 tokens) | Auth | PUT | 401 Unauthorized |
+
+**Known issue (excluded from the normal run):** `getShouldReturnSameVisibilityAsCreate` checks that `GET` returns the same visibility as the create response. It is in the TestNG group `known-issue` and currently fails because of Spotify's inconsistency (see Engineering Challenges, point 3).
 
 ---
 
@@ -484,6 +489,9 @@ mvn allure:serve
 - Playlist creation and cleanup use `POST /users/{id}/playlists` and `DELETE /playlists/{id}/followers`. Both work for this app today, but Spotify's documentation lists `POST /me/playlists` and `DELETE /me/library` as their replacements, so migrating them is the next step.
 - Tests run against the live Spotify API, so a Spotify outage fails the build. A mock layer (for example WireMock) could isolate some tests.
 - The framework currently targets a single environment.
+- The response-time test is a single latency check, not performance testing. Load and stress testing would need a dedicated tool such as JMeter or Gatling.
+- Retried `POST` requests can create duplicates if Spotify processed the original request before returning a 5xx (see Engineering Challenges, point 4).
+- Known issue: Spotify's `GET` returns a private playlist as public. Tracked by the excluded `known-issue` test.
 
 ---
 
