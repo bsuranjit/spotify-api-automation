@@ -4,6 +4,8 @@ import com.suranjit.spotify.utils.ConfigLoader;
 import io.qameta.allure.restassured.AllureRestAssured;
 import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.builder.ResponseSpecBuilder;
+import io.restassured.config.LogConfig;
+import io.restassured.config.RestAssuredConfig;
 import io.restassured.filter.log.LogDetail;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
@@ -16,12 +18,17 @@ import static com.suranjit.spotify.api.Route.BASE_PATH;
  */
 public final class SpecBuilder {
 
+    // Hides the Authorization header in every log, however it was added to the request.
+    private static final RestAssuredConfig LOG_SAFE_CONFIG = RestAssuredConfig.config()
+            .logConfig(LogConfig.logConfig().blacklistHeader("Authorization"));
+
     private SpecBuilder() {
     }
 
-    // For all Spotify Web API calls (playlists, tracks, users).
+    // For all Spotify Web API calls (playlists, items, users).
     public static RequestSpecification getRequestSpec() {
         return new RequestSpecBuilder()
+                .setConfig(LOG_SAFE_CONFIG)
                 .setBaseUri(ConfigLoader.getInstance().getBaseUri())
                 .setBasePath(BASE_PATH)
                 .setContentType(ContentType.JSON)
