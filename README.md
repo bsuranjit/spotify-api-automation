@@ -257,6 +257,18 @@ Flow: getToken() → expiry check → (if near expiry) refresh via /api/token �
 
 ---
 
+### 7. A New Playlist Not Yet Showing in "My Playlists"
+
+**Challenge:** `newPlaylistShouldAppearInMyPlaylists` failed about 1 in 5 runs with `Expected: a collection containing "<id>" but: was empty`. The playlist had been created successfully, but Spotify's `GET /me/playlists` list did not include it yet.
+
+**Solution:** I reran the suite several times to confirm it was a timing issue rather than a code defect (it passed 4 of 5 runs). Spotify's playlist list is **eventually consistent**: it can lag a moment behind a newly created playlist, especially while other parallel tests are creating and deleting playlists. Instead of adding a fixed `Thread.sleep()`, which would slow down every run, the test now **polls** the list up to 5 times, 1 second apart, and stops as soon as the playlist appears. It usually appears on the first attempt, so there is no added delay. If it never appears, the test still fails with the same clear assertion message, so a real defect is not hidden. After the fix, 5 consecutive runs passed.
+
+```
+Flow: create playlist → GET /me/playlists → found? ✅ done : wait 1s and retry (max 5) → assert
+```
+
+---
+
 ## Project Structure
 
 ```
