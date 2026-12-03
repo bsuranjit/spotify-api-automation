@@ -21,6 +21,7 @@
         <aspectj.version>1.9.22.1</aspectj.version>
         <datafaker.version>2.4.0</datafaker.version>
         <commons-codec.version>1.17.1</commons-codec.version>
+        <commons-lang3.version>3.18.0</commons-lang3.version>
     </properties>
 
     <dependencies>
@@ -46,6 +47,14 @@
             <artifactId>commons-codec</artifactId>
             <version>${commons-codec.version}</version>
             <scope>test</scope>
+        </dependency>
+
+            <!-- Overrides the old transitive commons-lang3 from REST Assured (fixes CVE-2025-48924) -->
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-lang3</artifactId>
+                <version>${commons-lang3.version}</version>
+                <scope>test</scope>
         </dependency>
 
         <!-- Test runner: annotations, assertions, parallel execution -->
