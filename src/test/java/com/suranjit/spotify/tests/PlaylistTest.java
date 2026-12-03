@@ -16,10 +16,14 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.containsString;
 import org.testng.annotations.DataProvider;
+
+import java.util.List;
+
 import static org.hamcrest.Matchers.hasItem;
 
 public class PlaylistTest extends BaseTest {
-
+    private static final int MAX_LIST_ATTEMPTS = 5;
+    private static final long LIST_WAIT_MILLIS = 1000;
     @Test(description = "Should be able to create a playlist")
     public void shouldBeAbleToCreatePlaylist() {
         Playlist request = buildPlaylist(generateName(), generateDescription(), false);
@@ -137,9 +141,8 @@ public class PlaylistTest extends BaseTest {
     public void newPlaylistShouldAppearInMyPlaylists() {
         Playlist created = createPlaylist();
 
-        Response response = PlaylistApi.getMyPlaylists();
-        assertStatusCode(response, StatusCode.CODE_200);
-        assertThat(response.path("items.id"), hasItem(created.getId()));
+        List<String> playlistIds = waitForPlaylistInMyPlaylists(created.getId());
+        assertThat(playlistIds, hasItem(created.getId()));
     }
 
     // KNOWN ISSUE: Spotify's POST returns a new private playlist as private,
@@ -174,6 +177,34 @@ public class PlaylistTest extends BaseTest {
     private void assertError(Error error, StatusCode expected) {
         assertThat(error.getError().getStatus(), equalTo(expected.getCode()));
         assertThat(error.getError().getMessage(), equalTo(expected.getMessage()));
+    }
+    // Spotify's "my playlists" list can lag behind a newly created playlist,
+// so check a few times instead of only once
+    private List<String> waitForPlaylistInMyPlaylists(String playlistId) {
+        List<String> playlistIds = List.of();
+        for (int attempt = 1; attempt <= MAX_LIST_ATTEMPTS; attempt++) {
+            Response response = PlaylistApi.getMyPlaylists();
+            assertStatusCode(response, StatusCode.CODE_200);
+
+            List<String> ids = response.path("items.id");
+            playlistIds = (ids == null) ? List.of() : ids;
+            if (playlistIds.contains(playlistId)) {
+                return playlistIds;
+            }
+            if (attempt < MAX_LIST_ATTEMPTS) {
+                pause(LIST_WAIT_MILLIS);
+            }
+        }
+        return playlistIds;
+    }
+
+    private void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for the playlist list", e);
+        }
     }
 
 }
