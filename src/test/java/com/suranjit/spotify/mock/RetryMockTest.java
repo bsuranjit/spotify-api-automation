@@ -99,4 +99,15 @@ public class RetryMockTest extends MockBaseTest {
         assertThat(response.statusCode(), is(429));
         wireMock.verify(1, getRequestedFor(urlPathEqualTo(PLAYLIST_PATH)));
     }
+
+    @Test(description = "Mock: 404 is a client error and is never retried")
+    public void notFoundIsNotRetried() {
+        wireMock.stubFor(get(urlPathEqualTo(PLAYLIST_PATH))
+                .willReturn(aResponse().withStatus(404)));
+
+        Response response = PlaylistApi.get("mock-playlist-1");
+
+        assertThat(response.statusCode(), is(404));
+        wireMock.verify(1, getRequestedFor(urlPathEqualTo(PLAYLIST_PATH)));
+    }
 }
