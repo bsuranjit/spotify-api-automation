@@ -22,6 +22,7 @@
         <datafaker.version>2.4.0</datafaker.version>
         <commons-codec.version>1.17.1</commons-codec.version>
         <commons-lang3.version>3.18.0</commons-lang3.version>
+        <wiremock.version>3.13.2</wiremock.version>
     </properties>
 
     <dependencies>
@@ -55,6 +56,14 @@
                 <artifactId>commons-lang3</artifactId>
                 <version>${commons-lang3.version}</version>
                 <scope>test</scope>
+        </dependency>
+
+        <!-- Local mock server for deterministic tests (retry, rate limit, error paths) -->
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock-standalone</artifactId>
+            <version>${wiremock.version}</version>
+            <scope>test</scope>
         </dependency>
 
         <!-- Test runner: annotations, assertions, parallel execution -->
@@ -143,6 +152,8 @@
                         <artifactId>aspectjweaver</artifactId>
                         <version>${aspectj.version}</version>
                     </dependency>
+
+
                 </dependencies>
             </plugin>
 
