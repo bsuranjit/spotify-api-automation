@@ -15,7 +15,7 @@
         <!-- Library versions, kept in one place -->
         <rest-assured.version>5.5.0</rest-assured.version>
         <testng.version>7.10.2</testng.version>
-        <jackson.version>2.18.2</jackson.version>
+        <jackson.version>2.18.12</jackson.version>
         <lombok.version>1.18.34</lombok.version>
         <allure.version>2.29.0</allure.version>
         <aspectj.version>1.9.22.1</aspectj.version>
