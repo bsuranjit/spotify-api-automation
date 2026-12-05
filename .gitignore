@@ -42,3 +42,6 @@ src/test/resources/config.properties
 
 ### IntelliJ ###
 .idea/
+
+.allure/
+allure-results/
