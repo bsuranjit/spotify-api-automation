@@ -15,6 +15,7 @@
 - [Project Structure](#project-structure)
 - [Design Patterns](#design-patterns)
 - [Test Scenarios](#test-scenarios)
+- [Mock Tests (WireMock)](#mock-tests-wiremock)
 - [How to Run Locally](#how-to-run-locally)
 - [Docker](#docker)
 - [CI/CD Pipelines](#cicd-pipelines)
@@ -45,12 +46,13 @@ BUILD SUCCESS — ~20 seconds (Docker) / ~31 seconds (Jenkins) / ~30 seconds (Gi
 | REST Assured | 5.5.0 | API automation DSL |
 | JSON Schema Validator | 5.5.0 | Contract testing |
 | TestNG | 7.10.2 | Test framework, data providers & parallel execution |
-| Jackson Databind | 2.18.2 | JSON serialization / deserialization |
+| Jackson Databind | 2.18.12 | JSON serialization / deserialization |
 | Lombok | 1.18.34 | Getters, setters, builders, `toString` |
 | Datafaker | 2.4.0 | Dynamic test data generation (maintained successor of JavaFaker) |
+| WireMock (standalone) | 3.13.2 | Local mock server for deterministic retry and error-path tests |
 | Allure (TestNG + REST Assured) | 2.29.0 | Test reporting with request/response attachments |
 | AspectJ | 1.9.22.1 | Allure `@Step` support |
-| Maven Surefire | 3.5.2 | Test runner (uses `testng.xml`) |
+| Maven Surefire | 3.5.2 | Test runner (`testng.xml` by default, `testng-mock.xml` with `-Dtestng.suite`) |
 | Docker | `maven:3.9-eclipse-temurin-21` base image | Containerized test execution |
 | Jenkins | Declarative `Jenkinsfile` | Self-hosted CI/CD pipeline |
 | GitHub Actions | `api-tests.yml` workflow | Cloud-hosted CI/CD pipeline |
@@ -159,6 +161,9 @@ No test depends on fixed data or on another test. Each test creates what it need
 
 ### ✅ JSON Schema Contract Testing
 The `GET /playlists/{id}` response is validated against a JSON Schema (`schemas/playlist-schema.json`) that checks required fields, data types, allowed values and URI format.
+
+### ✅ Deterministic Mock Tests with WireMock
+A separate suite of 5 WireMock tests verifies behavior that can't be triggered on demand against the live API: retrying after `502` responses, waiting for `Retry-After` on `429`, failing fast when `Retry-After` is above 30 seconds, and never retrying a `404`. It runs without Spotify credentials.
 
 ### ✅ Reusable REST Assured Specifications
 `SpecBuilder.java` provides centralized `RequestSpecification` and `ResponseSpecification` objects built with REST Assured's builders. Base URIs come from configuration, and the token endpoint uses a separate specification that never logs credentials.
@@ -288,6 +293,10 @@ spotify-api-automation/
 │       │       │   ├── TokenManager.java
 │       │       │   └── applicationapi/
 │       │       │       └── PlaylistApi.java
+│       │       ├── mock/
+│       │       │   ├── MockBaseTest.java
+│       │       │   ├── PlaylistMockTest.java
+│       │       │   └── RetryMockTest.java
 │       │       ├── pojo/
 │       │       │   ├── AddItemsRequest.java
 │       │       │   ├── Error.java
@@ -316,6 +325,7 @@ spotify-api-automation/
 ├── Dockerfile
 ├── Jenkinsfile
 ├── pom.xml
+├── testng-mock.xml
 └── testng.xml
 ```
 
@@ -381,6 +391,31 @@ A private constructor and a `synchronized getInstance()` ensure configuration is
 
 ---
 
+## Mock Tests (WireMock)
+
+The live suite proves the framework works against the real Spotify API, but some behavior can't be triggered there on demand — you can't make Spotify return a `502` or a `429` when a test needs one. A separate WireMock suite covers those cases.
+
+| Test | What WireMock returns | What the test verifies |
+|------|----------------------|------------------------|
+| `getPlaylistFromMockServer` | `200` with a stubbed playlist | The framework calls the mock server with the token from the mocked token endpoint |
+| `createPlaylistRetriesAfterTwo502s` | `502`, `502`, then `201` | Exactly 3 requests: the retry recovers from transient gateway errors |
+| `rateLimitWaitsForRetryAfterThenSucceeds` | `429` with `Retry-After: 1`, then `200` | The retry waits at least 1 second before trying again |
+| `rateLimitWithLongRetryAfterFailsFast` | `429` with `Retry-After: 120` | Only 1 request: the 30-second limit makes the test fail fast instead of hanging |
+| `notFoundIsNotRetried` | `404` | Only 1 request: client errors are never retried |
+
+**How it works:** `MockBaseTest` starts WireMock on a free port and sets `BASE_URI` and `ACCOUNT_BASE_URI` as system properties. Because `ConfigLoader` checks system properties first, the existing `PlaylistApi`, `RestResource`, `SpecBuilder` and `TokenManager` call WireMock without any code changes. The token endpoint is stubbed with a fake token, so no real credentials are needed.
+
+**Why a separate run:** the mock tests change system properties, and `TokenManager` caches the token in a shared static field. Running both suites in the same JVM could mix mock and live settings, so each suite runs in its own Maven run.
+
+```bash
+mvn clean test                                   # live suite (17 tests, needs Spotify credentials)
+mvn clean test -Dtestng.suite=testng-mock.xml    # mock suite (5 tests, no credentials needed)
+```
+
+In GitHub Actions, both suites run as separate jobs; the mock job has no access to Spotify secrets.
+
+---
+
 ## How to Run Locally
 
 ### Prerequisites
@@ -404,6 +439,11 @@ The base URIs default to `https://api.spotify.com` and `https://accounts.spotify
 ### Run all tests
 ```bash
 mvn clean test
+```
+
+### Run the mock tests (no Spotify credentials needed)
+```bash
+mvn clean test -Dtestng.suite=testng-mock.xml
 ```
 
 ### Generate and open the Allure report
@@ -466,8 +506,11 @@ GitHub Push → Jenkins polls → Compile → Test (5 parallel threads) → BUIL
 ### GitHub Actions (cloud-hosted)
 Defined in [`.github/workflows/api-tests.yml`](.github/workflows/api-tests.yml). Runs on every push and pull request to `main`, and on demand:
 
+The workflow has two jobs that run in parallel:
+
 ```
-GitHub Push → GitHub-hosted runner → Java 21 + Maven cache → mvn -B clean test → BUILD SUCCESS
+GitHub Push / PR ─┬─ Mock tests (WireMock) → mvn -B clean test -Dtestng.suite=testng-mock.xml  (no secrets)
+                  └─ Live API tests        → mvn -B clean test                                 (Spotify secrets)
 ```
 
 **Workflow runs:** [View latest runs →](https://github.com/bsuranjit/spotify-api-automation/actions)
@@ -481,7 +524,7 @@ GitHub Push → GitHub-hosted runner → Java 21 + Maven cache → mvn -B clean 
     USER_ID: ${{ secrets.USER_ID }}
   run: mvn -B clean test
 ```
-Surefire and Allure results are uploaded as a build artifact on every run, even when tests fail.
+Each job uploads its Surefire and Allure results as a separate build artifact (`mock-test-reports` and `test-reports`) on every run, even when tests fail.
 
 ---
 
@@ -499,7 +542,7 @@ mvn allure:serve
 ## Known Limitations & Next Steps
 
 - Playlist creation and cleanup use `POST /users/{id}/playlists` and `DELETE /playlists/{id}/followers`. Both work for this app today, but Spotify's documentation lists `POST /me/playlists` and `DELETE /me/library` as their replacements, so migrating them is the next step.
-- Tests run against the live Spotify API, so a Spotify outage fails the build. A mock layer (for example WireMock) could isolate some tests.
+- The live suite runs against the real Spotify API, so a Spotify outage fails the live job. Retry and error-handling rules are covered separately by the WireMock suite, which doesn't depend on Spotify.
 - The framework runs on four execution platforms but targets a single application environment (Spotify's production API); there is no separate test or staging environment.
 - The response-time test is a single latency check, not performance testing. Load and stress testing would need a dedicated tool such as JMeter or Gatling.
 - Retried `POST` requests can create duplicates if Spotify processed the original request before returning a 5xx (see Engineering Challenges, point 4).
