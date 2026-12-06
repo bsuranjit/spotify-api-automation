@@ -2,7 +2,7 @@
 
 [![Spotify API Tests](https://github.com/bsuranjit/spotify-api-automation/actions/workflows/api-tests.yml/badge.svg)](https://github.com/bsuranjit/spotify-api-automation/actions)
 
-> REST API automation framework built from scratch using Java 21, REST Assured, and TestNG — tested against the **live Spotify Web API** with automated OAuth2 token management, parallel execution, JSON Schema contract testing, Allure reporting, Docker containerization, and dual CI/CD integration (Jenkins + GitHub Actions).
+> REST API automation framework built from scratch using Java 21, REST Assured, and TestNG — tested against the **live Spotify Web API** (17 test executions) plus 5 deterministic WireMock mock tests, with automated OAuth2 token management, parallel execution, JSON Schema contract testing, Allure reporting, Docker containerization, and dual CI/CD integration (Jenkins + GitHub Actions).
 
 ---
 
@@ -33,6 +33,9 @@ This framework automates REST API testing for the [Spotify Web API](https://deve
 ```
 Tests run: 17 | Failures: 0 | Errors: 0 | Skipped: 0   (15 active test methods, one data-driven and run 3 times, + 1 excluded known-issue method)
 BUILD SUCCESS — ~20 seconds (Docker) / ~31 seconds (Jenkins) / ~30 seconds (GitHub Actions)
+
+Mock suite (WireMock): Tests run: 5 | Failures: 0 | Errors: 0 | Skipped: 0
+BUILD SUCCESS — ~15 seconds test time (local) / ~30 seconds (GitHub Actions job)
 ```
 
 ---
@@ -257,6 +260,8 @@ Flow: getToken() → expiry check → (if near expiry) refresh via /api/token �
 | Docker Container | 17/17 | ✅ PASS | ~18–20s |
 | Jenkins CI/CD | 17/17 | ✅ PASS | ~31s |
 | GitHub Actions | 17/17 | ✅ PASS | ~30s |
+| Local, mock suite (WireMock) | 5/5 | ✅ PASS | ~15s (tests, sequential) |
+| GitHub Actions, mock job (no secrets) | 5/5 | ✅ PASS | ~30s |
 
 *Times vary from run to run depending on network latency to the Spotify API and runner load. Switching from sequential to parallel execution reduced local test time from about 25 seconds to about 17 seconds.*
 
@@ -436,7 +441,7 @@ The base URIs default to `https://api.spotify.com` and `https://accounts.spotify
 
 > ⚠️ Never hardcode credentials. Copy `src/test/resources/config.properties.example` to `config.properties` for local runs, or supply the values as system properties / environment variables.
 
-### Run all tests
+### Run live API tests
 ```bash
 mvn clean test
 ```
