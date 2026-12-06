@@ -8,7 +8,37 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Deterministic WireMock tests: no Spotify secrets needed, no calls to the real API
+  mock-tests:
+    name: Mock tests (WireMock)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Run mock tests
+        run: mvn -B clean test -Dtestng.suite=testng-mock.xml
+
+      - name: Upload mock test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: mock-test-reports
+          path: |
+            target/surefire-reports
+            target/allure-results
+
+  # Live tests against the real Spotify Web API
   test:
+    name: Live API tests
     runs-on: ubuntu-latest
 
     steps:

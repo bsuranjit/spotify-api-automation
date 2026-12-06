@@ -1,0 +1,10 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!-- Deterministic WireMock tests. Run separately from the live suite:
+     mvn clean test -Dtestng.suite=testng-mock.xml -->
+<suite name="Spotify API Mock Suite">
+    <test name="WireMock Tests">
+        <packages>
+            <package name="com.suranjit.spotify.mock"/>
+        </packages>
+    </test>
+</suite>

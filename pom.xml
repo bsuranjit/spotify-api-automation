@@ -22,6 +22,9 @@
         <datafaker.version>2.4.0</datafaker.version>
         <commons-codec.version>1.17.1</commons-codec.version>
         <commons-lang3.version>3.18.0</commons-lang3.version>
+        <wiremock.version>3.13.2</wiremock.version>
+        <!-- Which TestNG suite to run. Default: live tests. Override with -Dtestng.suite=testng-mock.xml -->
+        <testng.suite>testng.xml</testng.suite>
     </properties>
 
     <dependencies>
@@ -55,6 +58,14 @@
                 <artifactId>commons-lang3</artifactId>
                 <version>${commons-lang3.version}</version>
                 <scope>test</scope>
+        </dependency>
+
+        <!-- Local mock server for deterministic tests (retry, rate limit, error paths) -->
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock-standalone</artifactId>
+            <version>${wiremock.version}</version>
+            <scope>test</scope>
         </dependency>
 
         <!-- Test runner: annotations, assertions, parallel execution -->
@@ -131,7 +142,7 @@
                 <version>3.5.2</version>
                 <configuration>
                     <suiteXmlFiles>
-                        <suiteXmlFile>testng.xml</suiteXmlFile>
+                        <suiteXmlFile>${testng.suite}</suiteXmlFile>
                     </suiteXmlFiles>
                     <argLine>
                         -javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar"
@@ -143,6 +154,8 @@
                         <artifactId>aspectjweaver</artifactId>
                         <version>${aspectj.version}</version>
                     </dependency>
+
+
                 </dependencies>
             </plugin>
 
