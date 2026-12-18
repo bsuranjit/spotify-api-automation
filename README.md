@@ -1,6 +1,6 @@
 # 🎵 Spotify API Test Automation Framework
 
-[![Spotify API Tests](https://github.com/bsuranjit/RestAssuredTestngFramework/actions/workflows/maven-tests.yml/badge.svg)](https://github.com/bsuranjit/RestAssuredTestngFramework/actions)
+[![Spotify API Tests](https://github.com/bsuranjit/RestAssuredTestngFramework/actions/workflows/maven-tests.yml/badge.svg?branch=main&event=push&v=2)](https://github.com/bsuranjit/RestAssuredTestngFramework/actions)
 
 > Enterprise-style REST API automation framework built from scratch using Java, REST Assured, and TestNG — tested against the **live Spotify Web API** with full OAuth2 token management, parallel execution, Docker containerization, and dual CI/CD integration (Jenkins + GitHub Actions).
 
