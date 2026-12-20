@@ -2,7 +2,7 @@
 
 [![Spotify API Tests](https://github.com/bsuranjit/spotify-api-automation/actions/workflows/api-tests.yml/badge.svg)](https://github.com/bsuranjit/spotify-api-automation/actions)
 
-This project is the expanded successor to my 2024 framework, RestAssuredTestngFramework. It was rebuilt in December 2026 with retries, JSON Schema contract tests, WireMock tests and a Java 21 upgrade.
+This project is the expanded successor to my 2024 framework, [RestAssuredTestngFramework](https://github.com/bsuranjit/RestAssuredTestngFramework). It was rebuilt in December 2026 with retries, JSON Schema contract tests, WireMock tests and a Java 21 upgrade.
 
 > REST API automation framework built from scratch using Java 21, REST Assured, and TestNG — tested against the **live Spotify Web API** (17 test executions) plus 5 deterministic WireMock mock tests, with automated OAuth2 token management, parallel execution, JSON Schema contract testing, Allure reporting, Docker containerization, and dual CI/CD integration (Jenkins + GitHub Actions).
 
